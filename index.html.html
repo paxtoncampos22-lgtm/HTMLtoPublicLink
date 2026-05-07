@@ -1,0 +1,241 @@
+<h2 class="sr-only">HTML to shareable link encoder with saved sites. Paste or upload HTML, generate a self-contained URL, and save named sites to revisit later.</h2>
+
+<div style="padding: 1rem 0;">
+
+  <div style="background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem;">
+    <p style="margin: 0 0 8px; font-size: 14px; font-weight: 500;"><i class="ti ti-info-circle" style="font-size:16px; vertical-align:-2px; margin-right:6px" aria-hidden="true"></i>How this works</p>
+    <p style="margin: 0; font-size: 13px; color: var(--color-text-secondary); line-height: 1.6;">Your HTML gets packed into the link itself — no server. Save sites with custom names to revisit them anytime from the list below. Saves are tied to your Claude account.</p>
+  </div>
+
+  <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
+    <button id="upload-btn"><i class="ti ti-upload" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Upload .html</button>
+    <button id="sample-btn"><i class="ti ti-sparkles" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Sample</button>
+    <button id="clear-btn"><i class="ti ti-trash" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Clear</button>
+    <input type="file" id="file-input" accept=".html,.htm,text/html" style="display:none" />
+  </div>
+
+  <textarea id="html-input" placeholder="Paste your HTML code here, or upload a .html file above..." style="width: 100%; min-height: 200px; font-family: var(--font-mono); font-size: 13px; line-height: 1.5; padding: 12px; resize: vertical;"></textarea>
+
+  <div style="display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap;">
+    <input type="text" id="site-name" placeholder="name your site (e.g. my-portfolio)" style="flex: 1; min-width: 200px;" />
+    <button id="save-btn" style="background: var(--color-text-primary); color: var(--color-background-primary); border: none; font-weight: 500;"><i class="ti ti-device-floppy" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Save & generate</button>
+    <button id="generate-btn"><i class="ti ti-link" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Generate only</button>
+  </div>
+  <p id="status" style="font-size: 13px; color: var(--color-text-secondary); margin: 0 0 12px; min-height: 18px;"></p>
+
+  <div id="result-section" style="display: none; background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-top: 1rem;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+      <p id="result-title" style="margin: 0; font-size: 14px; font-weight: 500;">Your shareable link</p>
+      <span id="size-info" style="font-size: 12px; color: var(--color-text-secondary);"></span>
+    </div>
+    <textarea id="result-link" readonly style="width: 100%; min-height: 70px; font-family: var(--font-mono); font-size: 11px; line-height: 1.4; padding: 10px; background: var(--color-background-secondary); resize: vertical;"></textarea>
+    <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+      <button id="copy-btn"><i class="ti ti-copy" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Copy</button>
+      <button id="open-btn"><i class="ti ti-external-link" style="font-size:16px; vertical-align:-2px; margin-right:4px" aria-hidden="true"></i>Visit</button>
+    </div>
+    <div id="warning-box" style="display: none; margin-top: 12px; padding: 10px 12px; background: var(--color-background-warning); border-radius: var(--border-radius-md); font-size: 13px; color: var(--color-text-warning);"></div>
+  </div>
+
+  <div style="margin-top: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+      <p style="margin: 0; font-size: 14px; font-weight: 500;"><i class="ti ti-folder" style="font-size:16px; vertical-align:-2px; margin-right:6px" aria-hidden="true"></i>Your saved sites <span id="save-count" style="color: var(--color-text-secondary); font-weight: 400;"></span></p>
+      <button id="refresh-btn" style="font-size: 12px;"><i class="ti ti-refresh" style="font-size:14px; vertical-align:-2px;" aria-hidden="true"></i></button>
+    </div>
+    <div id="saves-list" style="background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 12px; min-height: 60px;">
+      <p id="saves-empty" style="margin: 8px 0; font-size: 13px; color: var(--color-text-tertiary); text-align: center;">No saved sites yet. Name one above and hit save.</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  const sample = '<!DOCTYPE html>\n<html>\n<head>\n  <title>My Site</title>\n  <style>\n    body { font-family: system-ui; max-width: 600px; margin: 60px auto; padding: 20px; }\n    h1 { color: #5C3FBF; }\n  </style>\n</head>\n<body>\n  <h1>Hello, world!</h1>\n  <p>This site is encoded entirely in its URL.</p>\n</body>\n</html>';
+
+  const $ = (id) => document.getElementById(id);
+  const input = $('html-input');
+  const nameInput = $('site-name');
+  const status = $('status');
+  const resultSection = $('result-section');
+  const resultLink = $('result-link');
+  const resultTitle = $('result-title');
+  const sizeInfo = $('size-info');
+  const warningBox = $('warning-box');
+  const savesList = $('saves-list');
+  const savesEmpty = $('saves-empty');
+  const saveCount = $('save-count');
+
+  const KEY_PREFIX = 'site:';
+
+  function setStatus(msg, isError) {
+    status.textContent = msg;
+    status.style.color = isError ? 'var(--color-text-danger)' : 'var(--color-text-secondary)';
+  }
+
+  function makeDataUrl(html) {
+    return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+  }
+
+  function showResult(html, name) {
+    const dataUrl = makeDataUrl(html);
+    resultLink.value = dataUrl;
+    resultTitle.textContent = name ? 'Link for "' + name + '"' : 'Your shareable link';
+    resultSection.style.display = 'block';
+    const kb = (dataUrl.length / 1024).toFixed(1);
+    sizeInfo.textContent = Math.round(dataUrl.length).toLocaleString() + ' chars (' + kb + ' KB)';
+    warningBox.style.display = 'none';
+    if (dataUrl.length > 32000) {
+      warningBox.style.display = 'block';
+      warningBox.textContent = 'Very long link (' + kb + ' KB). May be truncated by chat apps. Works in browsers.';
+    } else if (dataUrl.length > 8000) {
+      warningBox.style.display = 'block';
+      warningBox.textContent = 'Long link (' + kb + ' KB). Some apps may truncate. Test before sharing widely.';
+    }
+  }
+
+  function sanitizeName(raw) {
+    return raw.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  }
+
+  async function loadSaves() {
+    try {
+      const result = await window.storage.list(KEY_PREFIX);
+      const keys = result && result.keys ? result.keys : [];
+      saveCount.textContent = keys.length ? '(' + keys.length + ')' : '';
+      if (keys.length === 0) {
+        savesEmpty.style.display = 'block';
+        Array.from(savesList.querySelectorAll('.save-row')).forEach(el => el.remove());
+        return;
+      }
+      savesEmpty.style.display = 'none';
+      Array.from(savesList.querySelectorAll('.save-row')).forEach(el => el.remove());
+      const names = keys.map(k => k.replace(KEY_PREFIX, '')).sort();
+      for (const name of names) {
+        const row = document.createElement('div');
+        row.className = 'save-row';
+        row.style.cssText = 'display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--color-background-primary); border-radius: var(--border-radius-md); margin-bottom: 6px;';
+        row.innerHTML =
+          '<span style="flex: 1; font-family: var(--font-mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + escapeHtml(name) + '</span>' +
+          '<button data-action="visit" data-name="' + escapeAttr(name) + '" style="font-size: 12px; padding: 4px 10px;"><i class="ti ti-external-link" style="font-size:14px; vertical-align:-2px;" aria-hidden="true"></i> visit</button>' +
+          '<button data-action="load" data-name="' + escapeAttr(name) + '" style="font-size: 12px; padding: 4px 10px;"><i class="ti ti-edit" style="font-size:14px; vertical-align:-2px;" aria-hidden="true"></i> edit</button>' +
+          '<button data-action="copy" data-name="' + escapeAttr(name) + '" style="font-size: 12px; padding: 4px 10px;"><i class="ti ti-copy" style="font-size:14px; vertical-align:-2px;" aria-hidden="true"></i></button>' +
+          '<button data-action="delete" data-name="' + escapeAttr(name) + '" style="font-size: 12px; padding: 4px 10px; color: var(--color-text-danger);"><i class="ti ti-trash" style="font-size:14px; vertical-align:-2px;" aria-hidden="true"></i></button>';
+        savesList.appendChild(row);
+      }
+    } catch (e) {
+      saveCount.textContent = '';
+      savesEmpty.textContent = 'Could not load saves: ' + e.message;
+      savesEmpty.style.display = 'block';
+    }
+  }
+
+  function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function escapeAttr(s) { return s.replace(/"/g, '&quot;'); }
+
+  async function saveSite() {
+    const html = input.value.trim();
+    const rawName = nameInput.value;
+    if (!html) { setStatus('Paste some HTML first.', true); return; }
+    if (!rawName.trim()) { setStatus('Give your site a name.', true); return; }
+    const name = sanitizeName(rawName);
+    if (!name) { setStatus('Name must contain letters or numbers.', true); return; }
+
+    try {
+      const existing = await window.storage.get(KEY_PREFIX + name).catch(() => null);
+      if (existing && !confirm('"' + name + '" already exists. Overwrite?')) {
+        setStatus('Save cancelled.');
+        return;
+      }
+      const result = await window.storage.set(KEY_PREFIX + name, html);
+      if (!result) throw new Error('Storage returned null');
+      setStatus('Saved as "' + name + '".');
+      showResult(html, name);
+      await loadSaves();
+    } catch (e) {
+      setStatus('Save failed: ' + e.message, true);
+    }
+  }
+
+  $('save-btn').onclick = saveSite;
+
+  $('generate-btn').onclick = () => {
+    const html = input.value.trim();
+    if (!html) { setStatus('Paste some HTML first.', true); return; }
+    showResult(html, null);
+    setStatus('Link generated (not saved).');
+  };
+
+  $('sample-btn').onclick = () => { input.value = sample; setStatus('Sample loaded.'); };
+  $('clear-btn').onclick = () => { input.value = ''; nameInput.value = ''; resultSection.style.display = 'none'; setStatus(''); };
+  $('refresh-btn').onclick = loadSaves;
+
+  $('upload-btn').onclick = () => $('file-input').click();
+  $('file-input').onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      input.value = ev.target.result;
+      if (!nameInput.value) {
+        nameInput.value = file.name.replace(/\.html?$/i, '');
+      }
+      setStatus('Loaded ' + file.name);
+    };
+    reader.readAsText(file);
+  };
+
+  $('copy-btn').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(resultLink.value);
+      setStatus('Copied to clipboard.');
+    } catch (e) {
+      resultLink.select();
+      document.execCommand('copy');
+      setStatus('Copied (fallback).');
+    }
+  };
+
+  $('open-btn').onclick = () => {
+    if (typeof openLink === 'function') openLink(resultLink.value);
+    else window.open(resultLink.value, '_blank');
+  };
+
+  savesList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const name = btn.dataset.name;
+
+    try {
+      if (action === 'visit') {
+        const result = await window.storage.get(KEY_PREFIX + name);
+        const url = makeDataUrl(result.value);
+        if (typeof openLink === 'function') openLink(url);
+        else window.open(url, '_blank');
+        setStatus('Opening "' + name + '"...');
+      } else if (action === 'load') {
+        const result = await window.storage.get(KEY_PREFIX + name);
+        input.value = result.value;
+        nameInput.value = name;
+        showResult(result.value, name);
+        setStatus('Loaded "' + name + '" for editing.');
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (action === 'copy') {
+        const result = await window.storage.get(KEY_PREFIX + name);
+        const url = makeDataUrl(result.value);
+        await navigator.clipboard.writeText(url);
+        setStatus('Copied link for "' + name + '".');
+      } else if (action === 'delete') {
+        if (!confirm('Delete "' + name + '"? This cannot be undone.')) return;
+        await window.storage.delete(KEY_PREFIX + name);
+        setStatus('Deleted "' + name + '".');
+        await loadSaves();
+      }
+    } catch (err) {
+      setStatus('Failed: ' + err.message, true);
+    }
+  });
+
+  loadSaves();
+})();
+</script>
